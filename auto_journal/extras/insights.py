@@ -19,14 +19,16 @@ logger = get_logger("insights")
 WEEKDAY_LABELS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 
 
-def _best_streak(db) -> tuple[int, str]:
+def _best_streak(db, start_day: str = "", end_day: str = "") -> tuple[int, str]:
     try:
         rows = db.fetch_all(
             """
             SELECT day FROM activity_minutes
+            WHERE day BETWEEN ? AND ?
             GROUP BY day HAVING SUM(active_seconds)>=60
             ORDER BY day
-            """
+            """,
+            (start_day, end_day),
         )
         days = [r["day"] for r in rows if r.get("day")]
         best, best_end, current, prev = 0, "", 0, None
@@ -95,8 +97,10 @@ def build(ctx: AppContext, days: int = 30) -> dict:
         row = db.fetch_one(
             """
             SELECT day, SUM(active_seconds) AS seconds FROM activity_minutes
+            WHERE day BETWEEN ? AND ?
             GROUP BY day ORDER BY seconds DESC LIMIT 1
-            """
+            """,
+            (start, end),
         )
         if row:
             records.append(
@@ -113,9 +117,10 @@ def build(ctx: AppContext, days: int = 30) -> dict:
         row = db.fetch_one(
             """
             SELECT day, app, SUM(seconds) AS seconds FROM window_sessions
-            WHERE category IN ('工作','学习') AND is_private=0
+            WHERE category IN ('工作','学习') AND is_private=0 AND day BETWEEN ? AND ?
             GROUP BY day, app ORDER BY seconds DESC LIMIT 1
-            """
+            """,
+            (start, end),
         )
         if row:
             records.append(
@@ -132,8 +137,10 @@ def build(ctx: AppContext, days: int = 30) -> dict:
         row = db.fetch_one(
             """
             SELECT day, COUNT(*) AS n FROM screenshots
+            WHERE day BETWEEN ? AND ?
             GROUP BY day ORDER BY n DESC LIMIT 1
-            """
+            """,
+            (start, end),
         )
         if row:
             records.append(
@@ -150,8 +157,10 @@ def build(ctx: AppContext, days: int = 30) -> dict:
         row = db.fetch_one(
             """
             SELECT day, SUM(seconds) AS seconds FROM music_plays
+            WHERE day BETWEEN ? AND ?
             GROUP BY day ORDER BY seconds DESC LIMIT 1
-            """
+            """,
+            (start, end),
         )
         if row:
             records.append(
@@ -168,8 +177,10 @@ def build(ctx: AppContext, days: int = 30) -> dict:
         row = db.fetch_one(
             """
             SELECT day, MAX(minute) AS minute FROM activity_minutes
-            WHERE active_seconds>0 GROUP BY day ORDER BY minute DESC LIMIT 1
-            """
+            WHERE active_seconds>0 AND day BETWEEN ? AND ?
+            GROUP BY day ORDER BY minute DESC LIMIT 1
+            """,
+            (start, end),
         )
         if row:
             hm = datetime.datetime.fromtimestamp(int(row["minute"])).strftime("%H:%M")
@@ -184,7 +195,7 @@ def build(ctx: AppContext, days: int = 30) -> dict:
     except Exception:
         pass
     try:
-        best_streak, best_end = _best_streak(db)
+        best_streak, best_end = _best_streak(db, start, end)
         if best_streak:
             records.append(
                 {

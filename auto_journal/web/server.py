@@ -169,6 +169,20 @@ RESTART_SETTINGS = {
 }
 
 
+def _parse_bool(value) -> bool:
+    """布尔设置接受 JSON 布尔，也接受 "true"/"false"/"1"/"0" 字符串。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "1", "yes", "on"):
+            return True
+        if text in ("false", "0", "no", "off"):
+            return False
+        raise ValueError("需要布尔值 true / false")
+    return bool(value)
+
+
 class JournalHandler(BaseHTTPRequestHandler):
     app: WebApp
     protocol_version = "HTTP/1.1"
@@ -629,7 +643,7 @@ class JournalHandler(BaseHTTPRequestHandler):
                 "base_url": cfg.get("image.base_url", ""),
                 "model": cfg.get("image.model", ""),
                 "key_set": bool(str(cfg.get("image.api_key", "")).strip()),
-                "ready": cfg.image_ready(),
+                "effective": cfg.image_ready(),
             },
             "agent": {
                 "backend": cfg.get("agent.backend", "builtin"),
@@ -667,7 +681,7 @@ class JournalHandler(BaseHTTPRequestHandler):
                 "blocked_apps": cfg.get("collect.blocked_apps", []),
                 "private_apps": cfg.get("collect.private_apps", []),
                 "blocked_title_keywords": cfg.get("collect.blocked_title_keywords", []),
-                "screenshot_dirs": [str(p) for p in cfg.screenshot_dirs()],
+                "screenshot_dirs": [str(x) for x in cfg.get("collect.screenshot_dirs", [])],
             },
             "storage": {
                 "keep_days": cfg.get("storage.keep_days", 0),
@@ -729,7 +743,10 @@ class JournalHandler(BaseHTTPRequestHandler):
                 "provider": ctx.config.get("ai.provider", "offline"),
                 "model": ctx.config.get("ai.model", ""),
             },
-            "image": {"provider": ctx.config.image_ready()},
+            "image": {
+                "provider": ctx.config.get("image.provider", "agent"),
+                "effective": ctx.config.image_ready(),
+            },
         }
         self._send_json(data)
 
@@ -847,7 +864,7 @@ class JournalHandler(BaseHTTPRequestHandler):
         if month and not re.fullmatch(r"\d{4}-\d{2}", month):
             month = None
         try:
-            limit = max(10, min(1000, int(self._query(query, "limit", "500"))))
+            limit = max(10, min(5000, int(self._query(query, "limit", "500"))))
         except ValueError:
             limit = 500
         rows = ctx.db.list_journals(month, limit=limit)
@@ -1274,15 +1291,15 @@ class JournalHandler(BaseHTTPRequestHandler):
             period = str(payload.get("period") or "").strip()
             force = bool(payload.get("force", False))
             if kind == "monthly":
-                target = period or shift_month(today_str()[:7], -1)
+                target = monthly_report.normalize_month(period) if period else shift_month(today_str()[:7], -1)
                 fn = monthly_report.generate
                 args = {"month": target, "force": force}
             elif kind == "weekly":
-                target = period or iso_week_label(today_str())
+                target = weekly_report.normalize_week(period) if period else iso_week_label(today_str())
                 fn = weekly_report.generate
                 args = {"week": target, "force": force}
             elif kind == "yearly":
-                target = period or str(int(today_str()[:4]) - 1)
+                target = str(yearly_report.normalize_year(period)) if period else str(int(today_str()[:4]) - 1)
                 fn = yearly_report.generate
                 args = {"year": target, "force": force}
             else:
@@ -1572,15 +1589,65 @@ class JournalHandler(BaseHTTPRequestHandler):
                     continue
                 if key == "image.provider":
                     text = str(value).strip()
-                    if text not in ("procedural", "pollinations", "openai"):
-                        errors.append("生图提供商只支持 procedural / pollinations / openai")
+                    if text not in ("agent", "procedural", "pollinations", "openai"):
+                        errors.append(
+                            "生图提供商只支持 agent / procedural / pollinations / openai"
+                        )
                         continue
                     cfg.set(key, text)
                     saved += 1
                     continue
+                if key == "agent.mode":
+                    text = str(value).strip()
+                    if text not in ("readonly", "assistant", "autonomous"):
+                        errors.append("代理模式只支持 readonly / assistant / autonomous")
+                        continue
+                    cfg.set(key, text)
+                    saved += 1
+                    continue
+                if key == "agent.backend":
+                    text = str(value).strip()
+                    if text not in ("builtin", "claude-code"):
+                        errors.append("运行后端只支持 builtin / claude-code")
+                        continue
+                    cfg.set(key, text)
+                    saved += 1
+                    continue
+                if key == "agent.max_steps":
+                    number = int(value)
+                    if not (1 <= number <= 24):
+                        errors.append("最大工具步数需在 1 ~ 24 之间")
+                        continue
+                    cfg.set(key, number)
+                    saved += 1
+                    continue
+                if key == "agent.max_tokens":
+                    number = int(value)
+                    if not (1 <= number <= 200000):
+                        errors.append("模型预算需在 1 ~ 200000 tokens 之间")
+                        continue
+                    cfg.set(key, number)
+                    saved += 1
+                    continue
+                if key == "agent.claude_timeout":
+                    number = int(value)
+                    if not (1 <= number <= 3600):
+                        errors.append("Claude Code 超时需在 1 ~ 3600 秒之间")
+                        continue
+                    cfg.set(key, number)
+                    saved += 1
+                    continue
+                if key == "agent.claude_max_budget_usd":
+                    number = float(value)
+                    if not (0 <= number <= 1000):
+                        errors.append("Claude Code 单次预算需在 0 ~ 1000 美元之间")
+                        continue
+                    cfg.set(key, number)
+                    saved += 1
+                    continue
                 expected = SETTINGS_ALLOWED[key]
                 if expected is bool:
-                    cfg.set(key, bool(value))
+                    cfg.set(key, _parse_bool(value))
                 elif expected is int:
                     cfg.set(key, int(value))
                 elif expected is float:

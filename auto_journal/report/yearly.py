@@ -260,7 +260,7 @@ def generate(
         kind="yearly",
         period=label,
         path=str(path),
-        mood_score=(stats.get("mood") or {}).get("avg"),
+        mood_score=mood_from_score((stats.get("mood") or {}).get("avg") or 3)["score"],
         data=extra,
     )
     return {

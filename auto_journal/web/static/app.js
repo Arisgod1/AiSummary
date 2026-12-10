@@ -671,7 +671,7 @@ async function renderToday(seq) {
         <p class="hero-summary">${esc(summary)}</p>
         <div class="hero-meta">
           ${moodPin}
-          ${weather ? `<span class="tag">${weatherIcon(weather.code, current.is_day)} ${esc(weather.summary || '')}</span>` : '<span class="tag">天气未记录</span>'}
+          ${weather ? `<span class="tag">${esc(weather.summary || '')}</span>` : '<span class="tag">天气未记录</span>'}
           ${tagHtml}
         </div>
         <div class="hero-actions">${journalActions}</div>
@@ -742,7 +742,7 @@ async function renderToday(seq) {
       <aside class="stack">
         <section class="panel panel-pad weather-card">
           <div class="panel-head"><div><div class="eyebrow">Weather</div><h2>${esc((weatherPayload.city) || '此刻天气')}</h2></div></div>
-          ${weather ? `<div class="weather-main"><span class="weather-icon">${weatherIcon(weather.code, current.is_day)}</span><div><div class="weather-temp">${current.temperature != null ? Math.round(current.temperature) : '—'}<small>℃</small></div><div class="weather-desc">${esc(weather.summary || '天气已记录')}</div></div></div>
+          ${weather ? `<div class="weather-main"><span class="weather-icon">${weatherIcon(weather.code, current.is_day)}</span><div><div class="weather-temp">${current.temperature != null ? Math.round(current.temperature) : '—'}<small>℃</small></div><div class="weather-desc">${esc((weather.summary || '天气已记录').replace(/^[^\s]+\s*/, ''))}</div></div></div>
           <div class="weather-extra"><span>体感 ${current.apparent != null ? Math.round(current.apparent) + '℃' : '—'}</span><span>湿度 ${current.humidity != null ? current.humidity + '%' : '—'}</span><span>${daily.temp_min != null ? '最低 ' + Math.round(daily.temp_min) + '℃' : ''} ${daily.temp_max != null ? '· 最高 ' + Math.round(daily.temp_max) + '℃' : ''}</span><span>${daily.sunrise ? '日出 ' + String(daily.sunrise).slice(11, 16) : ''}</span></div>` : '<div class="empty" style="min-height:110px;border:0"><p>天气还没有醒来。联网后会自动补上。</p></div>'}
         </section>
 
@@ -811,9 +811,12 @@ async function startJournal(day, force) {
    手账书架
    ========================================================= */
 async function renderJournal(seq) {
-  const monthQuery = state.journalMonth ? `?month=${encodeURIComponent(state.journalMonth)}` : '';
+  const params = new URLSearchParams();
+  if (state.journalMonth) params.set('month', state.journalMonth);
+  if (state.journalLimit > 18) params.set('limit', String(state.journalLimit + 18));
+  const listQuery = params.toString();
   const [list, heat] = await Promise.all([
-    api(`/api/journals${monthQuery}`),
+    api(`/api/journals${listQuery ? `?${listQuery}` : ''}`),
     api(`/api/heatmap?year=${state.heatYear}`),
   ]);
   if (seq !== renderSeq) return;

@@ -348,7 +348,7 @@ def generate(
         kind="monthly",
         period=month,
         path=str(path),
-        mood_score=mood_avg,
+        mood_score=mood_from_score(mood_avg if mood_avg is not None else 3)["score"],
         data=extra,
     )
     if job is not None:
@@ -362,6 +362,6 @@ def generate(
         "period": month,
         "path": str(path),
         "sharecard": share_rel,
-        "mood_score": mood_avg,
+        "mood_score": mood_from_score(mood_avg if mood_avg is not None else 3)["score"],
         "source": source,
     }

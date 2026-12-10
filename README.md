@@ -471,6 +471,47 @@ python -m auto_journal doctor
 
 ---
 
+## 本地接口
+
+网页前端调用的是一组只监听 `127.0.0.1` 的 JSON 接口，全部返回 `{"ok": true, "data": ...}`，出错时返回 `{"ok": false, "error": "..."}`。
+
+| Method | Path | 说明 |
+|--------|------|------|
+| GET | `/api/status` | 心跳、版本、配置公开字段、数据库统计 |
+| GET | `/api/overview?date=` | 今日聚合 + 手账 + 天气 + 胶囊 |
+| GET | `/api/trends?days=` | 趋势序列（7–365 天） |
+| GET | `/api/heatmap?year=` | 年热力图 |
+| GET | `/api/journals?month=&limit=` | 手账列表 |
+| GET | `/api/journal?date=` | 手账详情（html + markdown + meta） |
+| GET | `/api/journal/raw?date=` | 手账 Markdown 原文下载 |
+| GET | `/api/reports?kind=` / `/api/report?kind=&period=` | 报告列表 / 报告详情 |
+| GET | `/api/report/raw?kind=&period=` | 报告 Markdown 原文下载 |
+| GET | `/api/sharecard?period=` | 月报分享卡 SVG |
+| GET | `/api/gallery?date=` | 截图列表 |
+| GET | `/api/media/screenshot?id=` / `/api/media/cover?date=` | 媒体文件（白名单校验） |
+| GET | `/api/quotes?limit=&days=` | 好句墙 |
+| GET | `/api/achievements` | 徽章 + 进度 |
+| GET | `/api/insights?days=` | 洞察 |
+| GET | `/api/search?q=` | 全文检索 |
+| GET | `/api/agent/memory` | 代理长期记忆 |
+| GET | `/api/capsules` | 时间胶囊列表 |
+| GET | `/api/jobs` / `/api/jobs/{id}` | 后台任务状态 |
+| GET | `/api/logs?lines=` | 运行日志尾部 |
+| GET | `/api/settings` | 配置公开字段（Key 只回 `key_set`） |
+| GET | `/api/version` | 版本号 |
+| POST | `/api/generate/journal` / `/api/generate/report` | 触发生成，返回 `job_id` |
+| POST | `/api/agent/run` | 本地代理执行任务，返回 `job_id` |
+| POST | `/api/ask` | 对话式回顾 |
+| POST | `/api/settings` | 白名单配置保存 |
+| POST | `/api/speak` | 朗读手账 |
+| POST | `/api/capsule/create` / `/api/capsule/open` | 时间胶囊 |
+| POST | `/api/notify` | 本地通知 |
+| POST | `/api/cache/clear` | 清空界面缓存 |
+
+完整的字段与降级约定见 [specs/001-auto-journal/plan.md](specs/001-auto-journal/plan.md) 第 6 节。
+
+---
+
 ## 数据放在哪里
 
 ```text
