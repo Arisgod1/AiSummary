@@ -729,9 +729,12 @@ class Database:
         return {r["day"]: int(r["n"] or 0) for r in rows}
 
     def clipboard_search(self, keyword: str, limit: int = 50) -> list[dict[str, Any]]:
+        escaped = (
+            str(keyword).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        )
         return self.fetch_all(
-            "SELECT * FROM clipboard_items WHERE text LIKE ? ORDER BY ts DESC LIMIT ?",
-            (f"%{keyword}%", limit),
+            "SELECT * FROM clipboard_items WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC LIMIT ?",
+            (f"%{escaped}%", limit),
         )
 
     def clipboard_all(self, limit: int = 300) -> list[dict[str, Any]]:
@@ -773,10 +776,16 @@ class Database:
             "music_plays": count("music_plays"),
             "screenshots": count("screenshots"),
             "clipboard_items": count("clipboard_items"),
+            "weather": count("weather"),
             "journals": count("journals"),
             "reports": count("reports"),
             "achievements": count("achievements"),
             "capsules": count("capsules"),
+            "job_runs": count("job_runs"),
+            "agent_sessions": count("agent_sessions"),
+            "agent_messages": count("agent_messages"),
+            "agent_runs": count("agent_runs"),
+            "agent_memory": count("agent_memory"),
         }
 
     def db_size(self) -> int:
