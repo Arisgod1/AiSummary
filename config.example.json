@@ -1,0 +1,122 @@
+{
+  "app": {
+    "name": "浮生手账",
+    "nickname": "你",
+    "version": "1.4.0",
+    "first_run": false
+  },
+  "user": {
+    "city": "北京",
+    "lat": 39.9042,
+    "lon": 116.4074,
+    "timezone": "Asia/Shanghai"
+  },
+  "schedule": {
+    "daily_time": "22:00",
+    "weather_time": "08:30",
+    "monthly_day": 1,
+    "monthly_time": "09:00",
+    "weekly_report": true,
+    "weekly_time": "21:00",
+    "yearly_report": true,
+    "night_reminder": true,
+    "night_reminder_time": "23:40",
+    "sit_reminder_minutes": 0
+  },
+  "collect": {
+    "window_interval": 4,
+    "activity_interval": 5,
+    "music_interval": 15,
+    "clipboard_interval": 2,
+    "screenshot_interval": 30,
+    "idle_threshold": 90,
+    "keyboard_counter": true,
+    "clipboard": true,
+    "clipboard_min_chars": 8,
+    "clipboard_max_chars": 500,
+    "screenshot_dirs": [
+      "%USERPROFILE%\\Pictures\\Screenshots",
+      "%USERPROFILE%\\Pictures\\屏幕截图",
+      "%USERPROFILE%\\Pictures\\Screenshots\\Captures"
+    ],
+    "blocked_apps": [
+      "1password.exe",
+      "keepass.exe",
+      "keepassxc.exe",
+      "bitwarden.exe",
+      "lastpass.exe"
+    ],
+    "blocked_title_keywords": [
+      "密码",
+      "password",
+      "验证码",
+      "支付密码",
+      "银行",
+      "私密",
+      "密保"
+    ],
+    "private_apps": [
+      "telegram.exe",
+      "signal.exe",
+      "whatsapp.exe"
+    ],
+    "collect_titles": true
+  },
+  "categories": {
+    "rules": []
+  },
+  "ai": {
+    "provider": "offline",
+    "base_url": "https://api.deepseek.com/v1",
+    "model": "deepseek-chat",
+    "api_key": "",
+    "temperature": 0.85,
+    "max_tokens": 2200,
+    "timeout": 90
+  },
+  "image": {
+    "provider": "agent",
+    "base_url": "https://image.pollinations.ai",
+    "model": "flux",
+    "api_key": "",
+    "width": 1024,
+    "height": 1280,
+    "timeout": 180
+  },
+  "web": {
+    "host": "127.0.0.1",
+    "port": 8765,
+    "open_browser": true
+  },
+  "features": {
+    "tts": false,
+    "wallpaper": false,
+    "achievements": true,
+    "share_card": true,
+    "time_capsule": true,
+    "daily_soundtrack": false,
+    "journal_notify": true
+  },
+  "storage": {
+    "keep_days": 0,
+    "journal_dir": "journal",
+    "data_dir": "data"
+  },
+  "agent": {
+    "enabled": true,
+    "backend": "builtin",
+    "mode": "assistant",
+    "confirm_write": true,
+    "memory": true,
+    "max_steps": 8,
+    "max_tokens": 1600,
+    "max_chars": 24000,
+    "allowed_tools": [],
+    "autonomous_daily": false,
+    "claude_command": "claude",
+    "claude_model": "",
+    "claude_timeout": 900,
+    "claude_max_budget_usd": 0.0,
+    "claude_allowed_tools": "Read,Write,Edit,Glob,Grep,Bash(python -m auto_journal *)"
+  }
+}

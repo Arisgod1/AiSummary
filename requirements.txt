@@ -1,0 +1,9 @@
+# 浮生手账核心运行时零必需第三方依赖，只使用 Python 标准库与 ctypes。
+# Python 3.10+ 即可运行；在 Windows 上获得完整体验。
+#
+# 以下均为可选增强，需要时再安装：
+#
+#   pip install requests       # 更稳定的 HTTP 请求（天气 / 大模型 / 生图）
+#   pip install winsdk         # 读取系统媒体会话，音乐识别更准
+#
+# 生图默认使用内置的程序化插画，无需 Pillow。
