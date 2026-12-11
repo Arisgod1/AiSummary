@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "surface": "auto_journal/web/static/index.html",
+  "mode": "Operate + Read",
+  "direction": "纸上编辑部",
+  "status": "documented",
+  "generation": "manual-scan",
+  "checks": {
+    "contrast": "mechanical detector: no low-contrast findings; cream/stripe advisories are brief- or function-justified",
+    "responsive": "1440 / 1280 / 768 / 375 verified by headless Chrome and CDP device emulation",
+    "syntax": "css braces balanced; node --check app.js passed",
+    "interaction": "theme toggle, modal focus trap, Esc close, keyboard card activation, checkbox sizing verified"
+  }
+}
