@@ -36,6 +36,8 @@
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8"/><path d="M12 6.8V12l3.6 2.2"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6.8l5.2 5.2-5.2 5.2"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M5 9.5h3l4.5-3.8v12.6L8 14.5H5z"/><path d="M16 9.2a4 4 0 010 5.6M18.8 6.6a7.6 7.6 0 010 10.8"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 5.6A2.1 2.1 0 0013.4 4H6.6A2.6 2.6 0 004 6.6v6.8a2.1 2.1 0 001.6 2"/></symbol>
   </svg>
 
   <div class="app">
@@ -48,13 +50,13 @@
         </span>
       </a>
       <nav class="nav" aria-label="主导航">
-        <a class="nav-link" data-route="today" href="#/today"><svg><use href="#i-today"/></svg><span>今日</span><em>Today</em></a>
-        <a class="nav-link" data-route="journal" href="#/journal"><svg><use href="#i-book"/></svg><span>手账</span><em>Journal</em></a>
-        <a class="nav-link" data-route="reports" href="#/reports"><svg><use href="#i-chart"/></svg><span>报告</span><em>Reports</em></a>
-        <a class="nav-link" data-route="insights" href="#/insights"><svg><use href="#i-compass"/></svg><span>洞察</span><em>Insights</em></a>
-        <a class="nav-link" data-route="agent" href="#/agent"><svg><use href="#i-spark"/></svg><span>代理</span><em>Agent</em></a>
-        <a class="nav-link" data-route="garden" href="#/garden"><svg><use href="#i-garden"/></svg><span>花园</span><em>Garden</em></a>
-        <a class="nav-link" data-route="settings" href="#/settings"><svg><use href="#i-settings"/></svg><span>设置</span><em>Settings</em></a>
+        <a class="nav-link" data-route="today" href="#/today"><svg><use href="#i-today"/></svg><span>今日</span><em aria-hidden="true">Today</em></a>
+        <a class="nav-link" data-route="journal" href="#/journal"><svg><use href="#i-book"/></svg><span>手账</span><em aria-hidden="true">Journal</em></a>
+        <a class="nav-link" data-route="reports" href="#/reports"><svg><use href="#i-chart"/></svg><span>报告</span><em aria-hidden="true">Reports</em></a>
+        <a class="nav-link" data-route="insights" href="#/insights"><svg><use href="#i-compass"/></svg><span>洞察</span><em aria-hidden="true">Insights</em></a>
+        <a class="nav-link" data-route="agent" href="#/agent"><svg><use href="#i-spark"/></svg><span>代理</span><em aria-hidden="true">Agent</em></a>
+        <a class="nav-link" data-route="garden" href="#/garden"><svg><use href="#i-garden"/></svg><span>花园</span><em aria-hidden="true">Garden</em></a>
+        <a class="nav-link" data-route="settings" href="#/settings"><svg><use href="#i-settings"/></svg><span>设置</span><em aria-hidden="true">Settings</em></a>
       </nav>
       <div class="sidebar-foot">
         <div class="local-badge"><span class="dot"></span> 仅存于本机</div>
@@ -71,7 +73,7 @@
         </div>
         <div class="topbar-date">
           <span id="topbarDate">—</span>
-          <span class="topbar-sub" id="topbarSub">正在读取今天的碎片…</span>
+          <span class="topbar-sub" id="topbarSub" role="status" aria-live="polite">正在读取今天的碎片…</span>
         </div>
         <div class="topbar-actions">
           <span class="live-chip" id="liveChip" title="数据只保存在这台电脑上"><span class="dot"></span>本地</span>
@@ -80,7 +82,7 @@
         </div>
       </header>
 
-      <main class="view" id="view" tabindex="-1" aria-live="polite"></main>
+      <main class="view" id="view" tabindex="-1"></main>
     </div>
   </div>
 

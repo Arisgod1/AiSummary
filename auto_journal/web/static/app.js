@@ -169,7 +169,7 @@ function openModal(content, size = '') {
   modalRoot.hidden = false;
   modalRoot.innerHTML = `
     <div class="modal-backdrop" data-close></div>
-    <div class="modal ${size}" role="dialog" aria-modal="true">
+    <div class="modal ${size}" role="dialog" aria-modal="true" aria-label="浮生手账详情">
       <button class="modal-close" type="button" data-close aria-label="关闭">${icon('close')}</button>
       ${content}
     </div>`;
@@ -189,9 +189,21 @@ function closeModal() {
 }
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !modalRoot.hidden) closeModal();
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-copy][role="button"]')) {
-    e.preventDefault();
-    copyText(e.target.dataset.copy);
+  if ((e.key === 'Enter' || e.key === ' ')) {
+    const actionable = e.target.closest?.('[role="button"][data-journal], [role="button"][data-report], [role="button"][data-heat-day], [role="button"][data-copy]');
+    if (actionable) {
+      e.preventDefault();
+      handleGlobalAction({ target: actionable });
+      return;
+    }
+  }
+  if (!modalRoot.hidden && e.key === 'Tab') {
+    const focusable = [...modalRoot.querySelectorAll('button, a[href], input, textarea, select, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
 });
 
@@ -242,6 +254,21 @@ function openLightbox(src, caption = '') {
   openModal(`<div class="lightbox"><img src="${esc(src)}" alt="${esc(caption || '截图')}"><div class="lb-caption">${esc(caption)}</div></div>`, 'lightbox');
 }
 
+async function openAllShots(day) {
+  try {
+    const data = await api(`/api/gallery?date=${encodeURIComponent(day)}`);
+    const items = data.items || [];
+    openModal(`<div class="modal-pad">
+      <div class="page-head" style="margin-bottom:14px"><div><h2>${esc(displayDate(day))} 的截图</h2><div class="sub">共 ${items.length} 张 · 点任意一张放大</div></div></div>
+      <div class="shots-strip" style="flex-wrap:wrap;gap:10px">
+        ${items.map((item) => `<button class="shot" type="button" aria-label="查看 ${esc(item.hm)} 的截图" data-lightbox="/api/media/screenshot?id=${item.id}" data-caption="${esc(displayDate(day))} ${esc(item.hm)}"><img src="/api/media/screenshot?id=${item.id}" alt="" loading="lazy" data-img-fallback="remove"><time>${esc(item.hm)}</time></button>`).join('')}
+      </div>
+    </div>`, 'wide');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 function coverBlock(day, cover, score, className = 'hero-cover') {
   const mood = moodPalette(score);
   const d = parseDate(day);
@@ -250,7 +277,7 @@ function coverBlock(day, cover, score, className = 'hero-cover') {
     : '';
   return `<div class="${className}" style="--cover-a:${mood.a};--cover-b:${mood.b};--cover-glow:${mood.glow}">
     <div class="cover-fallback">
-      <div class="cf-top"><span>FUSHENG · ${d.getFullYear()}</span><span>NO. ${String(Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000)).padStart(3, '0')}</span></div>
+      <div class="cf-top"><span aria-hidden="true">${d.getFullYear()} 年</span><span aria-hidden="true">第 ${String(Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000)).padStart(3, '0')} 天</span></div>
       <div><div class="cf-date">${pad(d.getDate())}</div><div class="cf-month">${d.getMonth() + 1} 月 · ${weekdayName(day).replace('星期', '周')}</div></div>
       <div class="cf-mood">${esc(mood.label)}</div>
     </div>
@@ -284,7 +311,7 @@ async function openReader(day) {
       <div class="reader-head">
         ${cover}
         <div class="rh-copy">
-          <div class="eyebrow">${esc(displayDate(day))} · ${esc(weekdayName(day))}</div>
+          <div class="meta-note">${esc(displayDate(day))} · ${esc(weekdayName(day))}</div>
           <h2>${esc(meta.title || '无题')}</h2>
           <div class="rh-meta">
             <span class="mood-pin"><span class="mood-dot" style="--mood-color:${mood.color}"></span>${esc(mood.label)} · ${meta.mood_score || 3}/5</span>
@@ -292,17 +319,19 @@ async function openReader(day) {
             <span class="tag">${meta.status === 'ok' ? '已写好' : esc(meta.status || '')}</span>
           </div>
           <div class="reader-actions">
-            <button class="btn small" type="button" data-speak="${esc(day)}">${icon('play')}朗读</button>
-            <button class="btn small ghost" type="button" data-copy-md="${esc(day)}">${icon('download')}复制原文</button>
+            <button class="btn small" type="button" data-speak="${esc(day)}">${icon('volume')}朗读</button>
+            <button class="btn small ghost" type="button" data-copy-md="${esc(day)}">${icon('copy')}复制原文</button>
             <a class="btn small ghost" href="/api/journal/raw?date=${encodeURIComponent(day)}">${icon('download')}下载 .md</a>
             <button class="btn small quiet" type="button" data-print>打印</button>
           </div>
         </div>
       </div>
-      ${(meta.extra || {}).sound ? `<div class="sound-card panel-pad" style="margin:0 0 18px"><div class="eyebrow">Soundtrack</div><div class="serif" style="font-size:17px;margin:5px 0 8px">${esc(meta.extra.sound_title || '今天的背景音')}</div><audio controls preload="none" src="/${esc(meta.extra.sound)}"></audio></div>` : ''}
+      ${(meta.extra || {}).sound ? `<div class="sound-card panel-pad" style="margin:0 0 18px"><div class="serif" style="font-size:17px;margin:5px 0 8px">${esc(meta.extra.sound_title || '今天的背景音')}</div><audio controls preload="none" src="/${esc(meta.extra.sound)}"></audio></div>` : ''}
       <article class="journal-content">${data.html || '<p class="muted">这篇手账还没有内容。</p>'}</article>
-      <div class="reader-note">自动生成于 ${fmtDateTime(meta.created_ts)} · ${esc((meta.extra || {}).source === 'llm' ? '大模型叙事' : '离线叙事')}${(meta.extra || {}).cover_provider ? ' · 封面 ' + esc(meta.extra.cover_provider) : ''}${(meta.extra || {}).sound_provider ? ' · 旋律 ' + esc(meta.extra.sound_provider) : ''}</div>
+      <div class="reader-note">自动生成于 ${fmtDateTime(meta.created_ts)} · ${esc((meta.extra || {}).source === 'llm' ? '大模型叙事' : '离线叙事')}${(meta.extra || {}).cover_provider ? ' · 封面由本机生成' : ''}${(meta.extra || {}).sound_provider ? ' · 旋律由本机合成' : ''}</div>
     </div>`, 'wide');
+    const firstCover = $('.journal-content img.journal-image', modalRoot);
+    if (firstCover) firstCover.closest('p')?.remove() || firstCover.remove();
     const md = data.markdown || '';
     const copyBtn = $('[data-copy-md]', modalRoot);
     if (copyBtn) copyBtn.dataset.copy = md;
@@ -409,26 +438,30 @@ function initChrome() {
     const img = event.target;
     if (img && img.tagName === 'IMG' && img.dataset.imgFallback === 'remove') img.remove();
   }, true);
-  document.addEventListener('click', async (event) => {
-    const close = event.target.closest('[data-close]');
-    if (close) { closeModal(); return; }
-    const retry = event.target.closest('[data-retry]');
-    if (retry) { renderRoute(); return; }
-    const journal = event.target.closest('[data-journal]');
-    if (journal) { openReader(journal.dataset.journal); return; }
-    const report = event.target.closest('[data-report]');
-    if (report) { openReport(report.dataset.reportKind, report.dataset.period); return; }
-    const light = event.target.closest('[data-lightbox]');
-    if (light) { openLightbox(light.dataset.lightbox, light.dataset.caption); return; }
-    const copy = event.target.closest('[data-copy]');
-    if (copy) { copyText(copy.dataset.copy); return; }
-    const speak = event.target.closest('[data-speak]');
-    if (speak) { speakJournal(speak.dataset.speak); return; }
-    const openCapsule = event.target.closest('[data-open-capsule]');
-    if (openCapsule) { openCapsuleNow(openCapsule.dataset.openCapsule); return; }
-    const dayCell = event.target.closest('[data-heat-day]');
-    if (dayCell && dayCell.dataset.hasJournal === '1') { openReader(dayCell.dataset.heatDay); }
-  });
+  document.addEventListener('click', handleGlobalAction);
+}
+
+function handleGlobalAction(event) {
+  const close = event.target.closest('[data-close]');
+  if (close) { closeModal(); return; }
+  const retry = event.target.closest('[data-retry]');
+  if (retry) { renderRoute(); return; }
+  const journal = event.target.closest('[data-journal]');
+  if (journal) { openReader(journal.dataset.journal); return; }
+  const report = event.target.closest('[data-report]');
+  if (report) { openReport(report.dataset.reportKind, report.dataset.period); return; }
+  const light = event.target.closest('[data-lightbox]');
+  if (light) { openLightbox(light.dataset.lightbox, light.dataset.caption); return; }
+  const allShots = event.target.closest('[data-all-shots]');
+  if (allShots) { openAllShots(allShots.dataset.allShots); return; }
+  const copy = event.target.closest('[data-copy]');
+  if (copy) { copyText(copy.dataset.copy); return; }
+  const speak = event.target.closest('[data-speak]');
+  if (speak) { speakJournal(speak.dataset.speak); return; }
+  const openCapsule = event.target.closest('[data-open-capsule]');
+  if (openCapsule) { openCapsuleNow(openCapsule.dataset.openCapsule); return; }
+  const dayCell = event.target.closest('[data-heat-day]');
+  if (dayCell && dayCell.dataset.hasJournal === '1') { openReader(dayCell.dataset.heatDay); }
 }
 
 async function loadStatus() {
@@ -466,7 +499,7 @@ function hourlyChart(hourly) {
     const night = index < 10 || index >= 46 ? ' night' : '';
     const peak = value > 0 && value === max ? ' peak' : '';
     const label = `${pad(Math.floor(index / 2))}:${index % 2 ? '30' : '00'}`;
-    return `<div class="hourly-bar${peak}${night}" style="height:${height}%" title="${label} · ${esc(fmtDuration(value))}"></div>`;
+    return `<div class="hourly-bar${peak}${night}" role="img" aria-label="${label} 活跃 ${esc(fmtDuration(value))}" style="height:${height}%" title="${label} · ${esc(fmtDuration(value))}"></div>`;
   }).join('');
   return `<div class="hourly-wrap">
     <div class="hourly-chart">${bars}</div>
@@ -565,20 +598,24 @@ function heatmapBlock(heat, year) {
       const today = key === todayKey() ? ' today' : '';
       const mood = info.has_journal ? ' mood' : '';
       const title = `${key} · ${fmtDuration(active)}${info.has_journal ? ' · ' + (info.mood || '有手账') : ''}`;
-      cells.push(`<div class="heat-cell ${level}${today}${mood}" data-heat-day="${key}" data-has-journal="${info.has_journal ? '1' : '0'}" title="${esc(title)}"></div>`);
+      const canOpen = info.has_journal ? 1 : 0;
+      const attrs = canOpen
+        ? ` tabindex="0" role="button" aria-label="阅读 ${key} 的手账"`
+        : ` aria-hidden="true"`;
+      cells.push(`<div class="heat-cell ${level}${today}${mood}" data-heat-day="${key}" data-has-journal="${canOpen}" title="${esc(title)}"${attrs}></div>`);
     }
   }
   const monthLabels = [];
   for (let m = 0; m < 12; m += 1) {
     const first = new Date(year, m, 1);
     const week = Math.floor(((first.getDay() + 6) % 7 + Math.round((first - start) / 86400000)) / 7);
-    monthLabels.push(`<span style="grid-column:${week + 1}">${m + 1} 月</span>`);
+    monthLabels.push(`<span style="grid-column:${week + 1}">${m + 1}</span>`);
   }
   return `<div class="heat-scroll">
-    <div class="heat-months" style="grid-template-columns:repeat(${weeks}, 15px)">${monthLabels.join('')}</div>
+    <div class="heat-months" style="--heat-weeks:${weeks}">${monthLabels.join('')}</div>
     <div class="heat-body">
       <div class="heat-weekdays">${WEEKDAYS_SHORT.map((d, i) => `<span>${i % 2 === 0 ? d : ''}</span>`).join('')}</div>
-      <div class="heat-grid">${cells.join('')}</div>
+      <div class="heat-grid" style="--heat-weeks:${weeks}">${cells.join('')}</div>
     </div>
     <div class="heat-legend"><span>少</span>${['', 'l1', 'l2', 'l3', 'l4'].map((l) => `<i class="heat-cell ${l}"></i>`).join('')}<span>多</span><span style="margin-left:8px">边框 = 有手账</span></div>
   </div>`;
@@ -642,7 +679,7 @@ async function renderToday(seq) {
 
   const journalActions = hasJournal
     ? `<button class="btn" type="button" id="regenJournal">${icon('spark')}重写今天</button>
-       <button class="btn ghost" type="button" data-speak="${esc(data.date)}">${icon('play')}朗读手账</button>
+       <button class="btn ghost" type="button" data-speak="${esc(data.date)}">${icon('volume')}朗读手账</button>
        <button class="btn quiet" type="button" data-journal="${esc(data.date)}">读全文 ${icon('arrow')}</button>`
     : `<button class="btn" type="button" id="makeJournal">${icon('spark')}生成今天的手账</button>
        <span class="muted" style="font-size:10.5px">晚上 22:00 也会自动写</span>`;
@@ -666,7 +703,7 @@ async function renderToday(seq) {
     <section class="hero">
       ${coverBlock(data.date, cover, mood.score || 3)}
       <div class="hero-copy">
-        <div class="hero-kicker"><span class="eyebrow">${esc(eyebrow)}</span><span class="sep"></span><span>${hasJournal ? '自动写于 ' + fmtDateTime(journal.created_ts) : '等待被写下'}</span></div>
+        <div class="hero-kicker"><span>${esc(eyebrow)}</span><span class="sep"></span><span>${hasJournal ? '自动写于 ' + fmtDateTime(journal.created_ts) : '等待被写下'}</span></div>
         <h1 class="hero-title">${esc(title)}<span class="title-mark">${hasJournal ? '' : '。'}</span></h1>
         <p class="hero-summary">${esc(summary)}</p>
         <div class="hero-meta">
@@ -684,7 +721,7 @@ async function renderToday(seq) {
     </div>
 
     ${sound ? `<section class="panel panel-pad sound-card">
-      <div class="panel-head"><div><div class="eyebrow">Soundtrack</div><h2>${esc(soundTitle)}</h2><div class="sub">由今天的情绪写成谱，再在本地合成 · 没有调用音乐 API</div></div><div class="spacer"></div><span class="tag">${esc(journalExtra.sound_provider || 'agent')}</span></div>
+      <div class="panel-head"><div><h2>${esc(soundTitle)}</h2><div class="sub">由今天的情绪写成谱，再在本地合成 · 没有调用音乐 API</div></div><div class="spacer"></div><span class="tag">${journalExtra.sound_provider === 'offline' ? '离线谱' : '创作代理'}</span></div>
       <audio controls preload="none" src="/${esc(sound)}"></audio>
     </section>` : ''}
 
@@ -692,7 +729,7 @@ async function renderToday(seq) {
       <div class="stack">
         <section class="panel chart-card">
           <div class="panel-head">
-            <div><div class="eyebrow">Time Shape</div><h2>一天的时间形状</h2><div class="sub">每半小时一格，看你的注意力在哪里起落</div></div>
+            <div><h2>一天的时间形状</h2><div class="sub">每半小时一格，看你的注意力在哪里起落</div></div>
             <div class="spacer"></div>
             <div class="chart-legend"><span><i class="legend-sage"></i>活跃</span><span><i class="legend-accent"></i>峰值</span><span><i class="legend-blue"></i>深夜</span></div>
           </div>
@@ -715,42 +752,42 @@ async function renderToday(seq) {
 
         <section class="panel panel-pad">
           <div class="panel-head">
-            <div><div class="eyebrow">Music</div><h2>今天的背景音</h2><div class="sub">${music.count ? `${music.count} 段 · ${music.songs_count || 0} 首` : '安静也是一种背景音'}</div></div>
+            <div><h2>今天的背景音</h2><div class="sub">${music.count ? `${music.count} 段 · ${music.songs_count || 0} 首` : '安静也是一种背景音'}</div></div>
             <div class="spacer"></div>
             ${music.top_artist ? `<span class="tag accent">${esc(music.top_artist.artist)}</span>` : ''}
           </div>
-          ${music.count ? `<div class="music-top"><div class="music-disc"></div><div class="music-title"><strong>${esc((music.top_song || {}).song || '—')}</strong><span>${esc((music.top_song || {}).artist || '未知歌手')} · ${fmtDuration((music.top_song || {}).seconds)}</span></div><span class="spacer" style="flex:1"></span><span class="muted" style="font-size:10px">单曲循环了 ${(music.top_song || {}).plays || 0} 次</span></div>
+          ${music.count ? `<div class="music-top"><div class="music-disc"></div><div class="music-title"><strong>${esc((music.top_song || {}).song || '—')}</strong><span>${esc((music.top_song || {}).artist || '未知歌手')} · ${fmtDuration((music.top_song || {}).seconds)}</span></div><span class="spacer" style="flex:1"></span><span class="muted" style="font-size:11px">单曲循环了 ${(music.top_song || {}).plays || 0} 次</span></div>
           <div class="play-list">${(music.plays || []).slice(-6).reverse().map((play, index) => `<div class="play-row"><span class="idx">${pad(index + 1)}</span><span class="song">${esc(play.song || '未知曲目')} <em>${esc(play.artist || '')}</em></span><time>${esc(play.start_hm || '')}</time></div>`).join('')}</div>` : '<div class="empty" style="min-height:120px"><p>播放器打开时，这里会悄悄记下歌名。</p></div>'}
         </section>
 
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Focus</div><h2>专注时间线</h2><div class="sub">连续工作 / 学习超过 10 分钟会被串成一段</div></div><div class="spacer"></div><span class="tag">${focus.length} 段</span></div>
+          <div class="panel-head"><div><h2>专注时间线</h2><div class="sub">连续工作 / 学习超过 10 分钟会被串成一段</div></div><div class="spacer"></div><span class="tag">${focus.length} 段</span></div>
           ${focus.length ? `<div class="focus-list">${focus.slice(0, 5).map((item) => `<div class="focus-item"><span class="focus-time">${esc(item.start_hm)}<br>${esc(item.end_hm)}</span><div class="focus-body"><strong>${esc(item.app)}</strong><p>${esc(item.title || item.category || '')}</p></div><span class="focus-minutes">${item.minutes}′</span></div>`).join('')}</div>` : '<div class="empty" style="min-height:120px"><p>今天还没有超过 10 分钟的连续专注。碎片也没关系。</p></div>'}
         </section>
 
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Screens</div><h2>屏幕里的小事</h2><div class="sub">今天留下的截图 · ${shots.length} 张</div></div></div>
-          ${shots.length ? `<div class="shots-strip">${shots.slice(0, 8).map((shot) => `<button class="shot" type="button" data-lightbox="/api/media/screenshot?id=${shot.id}" data-caption="${esc(data.date)} ${esc(shot.hm)}"><img src="/api/media/screenshot?id=${shot.id}" alt="" loading="lazy" data-img-fallback="remove"><time>${esc(shot.hm)}</time></button>`).join('')}${(stats.screenshots || {}).count > 8 ? `<span class="shot-more">+${(stats.screenshots || {}).count - 8}</span>` : ''}</div>` : '<div class="empty" style="min-height:110px"><p>今天还没有截图。看到想留住的画面，截下来就好。</p></div>'}
+          <div class="panel-head"><div><h2>屏幕里的小事</h2><div class="sub">今天留下的截图 · ${shots.length} 张</div></div></div>
+          ${shots.length ? `<div class="shots-strip">${shots.slice(0, 8).map((shot) => `<button class="shot" type="button" aria-label="查看 ${esc(shot.hm)} 的截图" data-lightbox="/api/media/screenshot?id=${shot.id}" data-caption="${esc(data.date)} ${esc(shot.hm)}"><img src="/api/media/screenshot?id=${shot.id}" alt="" loading="lazy" data-img-fallback="remove"><time>${esc(shot.hm)}</time></button>`).join('')}${(stats.screenshots || {}).count > 8 ? `<button class="shot-more" type="button" data-all-shots="${esc(data.date)}">还有 ${(stats.screenshots || {}).count - 8} 张</button>` : ''}</div>` : '<div class="empty" style="min-height:110px"><p>今天还没有截图。看到想留住的画面，截下来就好。</p></div>'}
         </section>
 
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Quotes</div><h2>捡到的话</h2><div class="sub">复制过的句子会被轻轻收在这里</div></div><div class="spacer"></div><span class="tag">${(stats.quotes || {}).count || 0} 条</span></div>
+          <div class="panel-head"><div><h2>捡到的话</h2><div class="sub">复制过的句子会被轻轻收在这里</div></div><div class="spacer"></div><span class="tag">${(stats.quotes || {}).count || 0} 条</span></div>
           ${quotes.length ? quotes.slice(0, 4).map((quote) => `<div class="quote-mini"><p>${esc(quote.text)}</p><footer>${esc(quote.hm || '')}${quote.app ? ' · 来自 ' + esc(quote.app) : ''}</footer></div>`).join('') : '<div class="empty" style="min-height:110px"><p>复制一句喜欢的话，它会在下一次刷新时出现。</p></div>'}
         </section>
       </div>
 
       <aside class="stack">
         <section class="panel panel-pad weather-card">
-          <div class="panel-head"><div><div class="eyebrow">Weather</div><h2>${esc((weatherPayload.city) || '此刻天气')}</h2></div></div>
+          <div class="panel-head"><div><h2>${esc((weatherPayload.city) || '此刻天气')}</h2></div></div>
           ${weather ? `<div class="weather-main"><span class="weather-icon">${weatherIcon(weather.code, current.is_day)}</span><div><div class="weather-temp">${current.temperature != null ? Math.round(current.temperature) : '—'}<small>℃</small></div><div class="weather-desc">${esc((weather.summary || '天气已记录').replace(/^[^\s]+\s*/, ''))}</div></div></div>
           <div class="weather-extra"><span>体感 ${current.apparent != null ? Math.round(current.apparent) + '℃' : '—'}</span><span>湿度 ${current.humidity != null ? current.humidity + '%' : '—'}</span><span>${daily.temp_min != null ? '最低 ' + Math.round(daily.temp_min) + '℃' : ''} ${daily.temp_max != null ? '· 最高 ' + Math.round(daily.temp_max) + '℃' : ''}</span><span>${daily.sunrise ? '日出 ' + String(daily.sunrise).slice(11, 16) : ''}</span></div>` : '<div class="empty" style="min-height:110px;border:0"><p>天气还没有醒来。联网后会自动补上。</p></div>'}
         </section>
 
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Mood</div><h2>今日心情</h2></div></div>
+          <div class="panel-head"><div><h2>今日心情</h2></div></div>
           <div style="display:flex;align-items:center;gap:14px;padding:4px 0 12px">
             <div style="width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 35% 30%, ${mood.a}, ${mood.b});box-shadow:inset 0 0 0 1px rgba(255,255,255,.15),0 8px 20px -10px ${mood.b}"></div>
-            <div><div class="serif" style="font-size:22px">${esc(mood.label)}</div><div class="muted" style="font-size:10px;margin-top:3px">${journal ? '由这一天的细节生成' : '时事估算 · 写完手账后会更懂你'}</div></div>
+            <div><div class="serif" style="font-size:22px">${esc(mood.label)}</div><div class="muted" style="font-size:11px;margin-top:3px">${journal ? '由这一天的细节生成' : '时事估算 · 写完手账后会更懂你'}</div></div>
           </div>
           <div class="live-list">
             <div class="live-row"><span class="dot"></span><strong>${stats.first_hm ? '第一束光 ' + esc(stats.first_hm) : '还没开始'}</strong><span style="margin-left:auto">${stats.last_hm ? '最后 ' + esc(stats.last_hm) : ''}</span></div>
@@ -768,7 +805,7 @@ async function renderToday(seq) {
           <div class="keyword-cloud">${keywords.length ? keywords.slice(0, 12).map((k) => `<span class="kw">${esc(k.word)} <b>${k.count}</b></span>`).join('') : '<span class="muted" style="font-size:11px">还没有足够的关键词</span>'}</div>
         </section>
 
-        ${rain ? `<section class="panel panel-pad" style="background:linear-gradient(160deg,color-mix(in srgb,var(--blue) 12%,var(--card)),var(--card))"><div class="eyebrow">Letter</div><p class="serif" style="margin-top:9px;font-size:13px;line-height:1.9;color:var(--ink-soft)">下雨天，屏幕里的字也会变得软一点。${Number(stats.active_seconds) > 7200 ? '今天坐得有点久，记得站起来看看窗外。' : '慢慢来，今天不用很用力。'}</p></section>` : ''}
+        ${rain ? `<section class="panel panel-pad" style="background:linear-gradient(160deg,color-mix(in srgb,var(--blue) 12%,var(--card)),var(--card))"><p class="serif" style="margin-top:9px;font-size:13px;line-height:1.9;color:var(--ink-soft)">下雨天，屏幕里的字也会变得软一点。${Number(stats.active_seconds) > 7200 ? '今天坐得有点久，记得站起来看看窗外。' : '慢慢来，今天不用很用力。'}</p></section>` : ''}
       </aside>
     </div>`;
 
@@ -841,7 +878,7 @@ async function renderJournal(seq) {
 
   view.innerHTML = `
     <div class="page-head">
-      <div><div class="eyebrow">Journal Shelf</div><h1>手账书架</h1><div class="sub">${journals.length} 篇被自动收好的日子 · 点开任意一张卡片阅读</div></div>
+      <div><h1>手账书架</h1><div class="sub">${journals.length} 篇被自动收好的日子 · 点开任意一张卡片阅读</div></div>
       <div class="spacer"></div>
       <div class="page-head-actions">
         <div class="search-box">${icon('search')}<input id="journalSearch" type="search" placeholder="搜一句话、一个日子…" autocomplete="off" aria-label="搜索手账"><div id="searchResults" hidden></div></div>
@@ -884,14 +921,6 @@ async function renderJournal(seq) {
   });
   const makeToday = $('[data-make-today]', view);
   if (makeToday) makeToday.addEventListener('click', () => startJournal(todayKey(), false));
-
-  const grid = $('#journalGrid');
-  if (grid) grid.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      const card = e.target.closest('[data-journal]');
-      if (card) { e.preventDefault(); openReader(card.dataset.journal); }
-    }
-  });
 
   const search = $('#journalSearch');
   if (search) {
@@ -941,7 +970,7 @@ async function renderReports(seq) {
   const feature = latest ? `
     <section class="report-feature">
       <div>
-        <div class="eyebrow">Latest ${esc(labels[kind] || '')}</div>
+        <div class="meta-note">最近${esc(labels[kind] || '')}</div>
         <h2>${esc(latest.title || `${latest.period} ${labels[kind] || ''}`)}</h2>
         <p class="lead">${esc(latest.summary || '这一段时间已经被收好，点开来看看那些被数字轻轻托住的日常。')}</p>
         <div class="meta-row">
@@ -961,11 +990,11 @@ async function renderReports(seq) {
         </div>
       </div>
       <div class="report-mini-card">
-        ${latest.has_sharecard && latest.kind === 'monthly' ? `<img src="/api/sharecard?period=${encodeURIComponent(latest.period)}" alt="${esc(latest.period)} 分享卡" data-img-fallback="remove">` : `<div style="padding:30px;text-align:center"><div style="font-family:var(--serif);font-size:60px;line-height:1;color:var(--accent)">${esc(latest.period.slice(-2) || '·')}</div><div class="muted" style="margin-top:8px;font-size:10px;letter-spacing:.14em">FUSHENG REPORT</div></div>`}
+        ${latest.has_sharecard && latest.kind === 'monthly' ? `<img src="/api/sharecard?period=${encodeURIComponent(latest.period)}" alt="${esc(latest.period)} 分享卡" data-img-fallback="remove">` : `<div style="padding:30px;text-align:center"><div style="font-family:var(--serif);font-size:60px;line-height:1;color:var(--accent)">${esc(latest.period.slice(-2) || '·')}</div><div class="muted" style="margin-top:8px;font-size:11px;letter-spacing:.1em">浮生手账 · 月度回顾</div></div>`}
       </div>
     </section>` : `<div class="empty" style="margin-bottom:20px"><div class="glyph">卷</div><h3>这一卷还没有装订</h3><p>等月末、周末或年末，它会自己来。也可以现在生成一份，看看已经走过的日子。</p><button class="btn small" type="button" id="makeReport">生成${esc(labels[kind] || '')}</button></div>`;
 
-  const cards = reports.slice(latest ? 1 : 0).map((item) => `<article class="report-card" data-report data-report-kind="${esc(item.kind)}" data-period="${esc(item.period)}">
+  const cards = reports.slice(latest ? 1 : 0).map((item) => `<article class="report-card" data-report data-report-kind="${esc(item.kind)}" data-period="${esc(item.period)}" tabindex="0" role="button" aria-label="阅读 ${esc(labels[item.kind] || item.kind)} ${esc(item.period)}">
     <div class="kind">${esc(labels[item.kind] || item.kind)} · ${esc(item.period)}</div>
     <h3>${esc(item.title || (item.summary ? item.summary.slice(0, 18) : '一段时间的手账'))}</h3>
     <p>${esc(item.summary || '把这段时间打开看看。')}</p>
@@ -974,11 +1003,11 @@ async function renderReports(seq) {
 
   view.innerHTML = `
     <div class="page-head">
-      <div><div class="eyebrow">Reports</div><h1>把日子折叠起来</h1><div class="sub">月报、周报、年报 · 自动从手账与采集数据里汇总</div></div>
+      <div><h1>把日子折叠起来</h1><div class="sub">月报、周报、年报 · 自动从手账与采集数据里汇总</div></div>
       <div class="spacer"></div>
       <div class="page-head-actions">
         <div class="segmented" id="kindTabs">
-          ${Object.entries(labels).map(([key, value]) => `<button type="button" data-kind="${key}" class="${state.reportKind === key ? 'active' : ''}">${value}</button>`).join('')}
+          ${Object.entries(labels).map(([key, value]) => `<button type="button" data-kind="${key}" class="${state.reportKind === key ? 'active' : ''}" aria-pressed="${state.reportKind === key}">${value}</button>`).join('')}
         </div>
         <button class="btn small ghost" type="button" id="makeReportHead">${icon('plus')}生成一份</button>
       </div>
@@ -1038,7 +1067,7 @@ async function openReport(kind, period) {
     openModal(`<div class="modal-pad">
       <div class="reader-head">
         <div class="rh-copy" style="width:100%">
-          <div class="eyebrow">${esc(labels[kind] || kind)} · ${esc(period)}</div>
+          <div class="meta-note">${esc(labels[kind] || kind)} · ${esc(period)}</div>
           <h2>${esc((meta.extra || {}).title || `${labels[kind] || '报告'} · ${period}`)}</h2>
           <div class="rh-meta">
             ${meta.mood_score ? `<span class="mood-pin"><span class="mood-dot" style="--mood-color:${moodPalette(meta.mood_score).color}"></span>平均心情 ${meta.mood_score}/5</span>` : ''}
@@ -1074,19 +1103,19 @@ async function renderInsights(seq) {
   const ranges = [7, 30, 90, 365];
   const weatherBlock = (weather.rainy_days || weather.clear_days)
     ? `<div class="grid g2" style="gap:12px">
-        <div class="insight-stat" style="border:0;background:var(--paper-raised)"><span>雨天 · ${weather.rainy_days || 0} 天</span><b>${weather.rain_active_avg != null ? Math.round(weather.rain_active_avg / 60) : '—'}<small style="font-family:var(--sans);font-size:10px;color:var(--muted)"> 分钟/天</small></b><small>雨天平均活跃</small></div>
-        <div class="insight-stat" style="border:0;background:var(--paper-raised)"><span>晴天 · ${weather.clear_days || 0} 天</span><b>${weather.clear_active_avg != null ? Math.round(weather.clear_active_avg / 60) : '—'}<small style="font-family:var(--sans);font-size:10px;color:var(--muted)"> 分钟/天</small></b><small>晴天平均活跃</small></div>
+        <div class="insight-stat" style="border:0;background:var(--paper-raised)"><span>雨天 · ${weather.rainy_days || 0} 天</span><b>${weather.rain_active_avg != null ? Math.round(weather.rain_active_avg / 60) : '—'}<small style="font-family:var(--sans);font-size:11px;color:var(--muted)"> 分钟/天</small></b><small>雨天平均活跃</small></div>
+        <div class="insight-stat" style="border:0;background:var(--paper-raised)"><span>晴天 · ${weather.clear_days || 0} 天</span><b>${weather.clear_active_avg != null ? Math.round(weather.clear_active_avg / 60) : '—'}<small style="font-family:var(--sans);font-size:11px;color:var(--muted)"> 分钟/天</small></b><small>晴天平均活跃</small></div>
       </div>
-      <p style="margin-top:12px;color:var(--faint);font-size:10px;line-height:1.7">心情：雨天 ${weather.rain_mood_avg != null ? weather.rain_mood_avg + '/5' : '—'} · 晴天 ${weather.clear_mood_avg != null ? weather.clear_mood_avg + '/5' : '—'}</p>`
+      <p style="margin-top:12px;color:var(--muted);font-size:11px;line-height:1.7">心情：雨天 ${weather.rain_mood_avg != null ? weather.rain_mood_avg + '/5' : '—'} · 晴天 ${weather.clear_mood_avg != null ? weather.clear_mood_avg + '/5' : '—'}</p>`
     : '<div class="empty" style="min-height:120px;border:0"><p>再攒几天天气，就能看出雨天与晴天的细微差别。</p></div>';
 
   const records = (data.records || []).map((record) => `<div class="record"><span class="ico">${record.icon || '·'}</span><div style="min-width:0"><b>${esc(record.label)} · ${esc(record.value)}</b><span>${esc(record.detail || '')}</span></div></div>`).join('');
 
   view.innerHTML = `
     <div class="page-head">
-      <div><div class="eyebrow">Insights</div><h1>时间留下的纹理</h1><div class="sub">${esc((data.range || {}).start || '')} — ${esc((data.range || {}).end || '')} · ${summary.days_active || 0}/${summary.days_total || 0} 天有痕迹</div></div>
+      <div><h1>时间留下的纹理</h1><div class="sub">${esc((data.range || {}).start || '')} — ${esc((data.range || {}).end || '')} · ${summary.days_active || 0}/${summary.days_total || 0} 天有痕迹</div></div>
       <div class="spacer"></div>
-      <div class="page-head-actions"><div class="segmented" id="rangeTabs">${ranges.map((n) => `<button type="button" data-days="${n}" class="${state.insightsDays === n ? 'active' : ''}">${n} 天</button>`).join('')}</div></div>
+      <div class="page-head-actions"><div class="segmented" id="rangeTabs" role="group" aria-label="选择时间范围">${ranges.map((n) => `<button type="button" data-days="${n}" class="${state.insightsDays === n ? 'active' : ''}" aria-pressed="${state.insightsDays === n}">${n} 天</button>`).join('')}</div></div>
     </div>
 
     <div class="insight-stats">
@@ -1097,25 +1126,25 @@ async function renderInsights(seq) {
     </div>
 
     <section class="panel chart-card" style="margin-bottom:18px">
-      <div class="panel-head"><div><div class="eyebrow">Trend</div><h2>最近 ${state.insightsDays} 天的潮汐</h2><div class="sub">活跃与娱乐社交的起伏，圆点是那天的心情</div></div></div>
+      <div class="panel-head"><div><h2>最近 ${state.insightsDays} 天的潮汐</h2><div class="sub">活跃与娱乐社交的起伏，圆点是那天的心情</div></div></div>
       ${trendChart(data.trend)}
     </section>
 
     <div class="split-main">
       <div class="stack">
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Rhythm</div><h2>一周的节奏</h2><div class="sub">按星期平均，看看哪一天最忙</div></div></div>
+          <div class="panel-head"><div><h2>一周的节奏</h2><div class="sub">按星期平均，看看哪一天最忙</div></div></div>
           ${weekdayBars(data.weekday)}
         </section>
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Weather</div><h2>天气与状态</h2><div class="sub">不是因果，只是一点温柔的观察</div></div></div>
+          <div class="panel-head"><div><h2>天气与状态</h2><div class="sub">不是因果，只是一点温柔的观察</div></div></div>
           ${weatherBlock}
         </section>
         <section class="ask-box">
-          <div class="eyebrow">Ask</div>
+          
           <h2 style="margin-top:7px">问问你的这段时间</h2>
           <p>答案只根据本机的统计数据生成。</p>
-          <form class="ask-form" id="askForm"><input id="askInput" type="text" placeholder="例如：我最近是不是熬夜太多了？" autocomplete="off"><button class="btn" type="submit">${icon('spark')}问一问</button></form>
+          <form class="ask-form" id="askForm"><input id="askInput" type="text" placeholder="例如：我最近是不是熬夜太多了？" aria-label="向手账提问" autocomplete="off"><button class="btn" type="submit">${icon('spark')}问一问</button></form>
           <div class="ask-chips">${['我最常在什么时候专注？', '这个月最爱听什么歌？', '我熬夜多吗？', '给我一句建议'].map((q) => `<button type="button" class="ask-chip" data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div>
           <div id="askAnswer"></div>
         </section>
@@ -1123,15 +1152,15 @@ async function renderInsights(seq) {
 
       <aside class="stack">
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Records</div><h2>个人记录</h2></div></div>
+          <div class="panel-head"><div><h2>个人记录</h2></div></div>
           <div class="record-list">${records || '<div class="empty" style="min-height:120px;border:0"><p>记录还太少，再等几天。</p></div>'}</div>
         </section>
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Music</div><h2>反复播放</h2><div class="sub">${summary.music_plays || 0} 段播放 · ${(data.music || {}).songs_count || 0} 首歌</div></div></div>
+          <div class="panel-head"><div><h2>反复播放</h2><div class="sub">${summary.music_plays || 0} 段播放 · ${(data.music || {}).songs_count || 0} 首歌</div></div></div>
           <div class="play-list" style="margin-top:0">${((data.music || {}).top || []).slice(0, 8).map((song, i) => `<div class="play-row"><span class="idx">${pad(i + 1)}</span><span class="song">${esc(song.song || '未知')} <em>${esc(song.artist || '')}</em></span><time>${fmtDuration(song.seconds)}</time></div>`).join('') || '<span class="muted" style="font-size:11px">还没有音乐记录</span>'}</div>
         </section>
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Words</div><h2>关键词</h2></div></div>
+          <div class="panel-head"><div><h2>关键词</h2></div></div>
           <div class="keyword-cloud">${(data.keywords || []).slice(0, 16).map((k) => `<span class="kw">${esc(k.word)} <b>${k.count}</b></span>`).join('') || '<span class="muted" style="font-size:11px">还没有足够的关键词</span>'}</div>
         </section>
       </aside>
@@ -1197,14 +1226,14 @@ async function renderAgent(seq) {
   const mode = agentCfg.mode || 'assistant';
   const backend = agentCfg.backend || 'builtin';
   const ready = typeof agentCfg.ready === 'boolean' ? agentCfg.ready : !!llm.ready;
-  setSub(`代理 · ${backend} · 上下文 / 记忆 / 工具 / 权限`);
+  setSub(`代理 · ${backend === 'claude-code' ? 'Claude Code' : '内置后端'} · 上下文 / 记忆 / 工具 / 权限`);
 
   view.innerHTML = `
     <div class="page-head">
       <div>
-        <div class="eyebrow">Local Agent</div>
+        
         <h1>浮生代理</h1>
-        <p>它能看到你的统计与手账，能调用工具、读写记忆、生成封面与旋律。当前后端 <code>${esc(backend)}</code>：${backend === 'claude-code' ? 'Claude Code 负责规划与工具循环，Bash 仅放行 auto_journal 命令。' : '模型只拿到工具说明，真正的执行与权限检查都在本机。'}</p>
+        <p>它能看到你的统计与手账，能调用工具、读写记忆、生成封面与旋律。当前后端 ${backend === 'claude-code' ? '<code>Claude Code</code>' : '<code>内置</code>'}：${backend === 'claude-code' ? 'Claude Code 负责规划与工具循环，只放行本项目的命令行。' : '模型只拿到工具说明，真正的执行与权限检查都在本机。'}</p>
       </div>
       <div class="page-head-actions">
         <a class="btn quiet" href="#/settings">${icon('settings')}权限设置</a>
@@ -1215,15 +1244,14 @@ async function renderAgent(seq) {
       <div class="panel panel-pad agent-main">
         <div class="agent-status-row">
           <span class="tag ${ready ? 'accent' : ''}">${ready ? (backend === 'claude-code' ? 'Claude Code 就绪' : '大模型就绪') : (backend === 'claude-code' ? 'Claude Code 不可用' : '需要配置大模型')}</span>
-          <span class="tag">后端 ${esc(backend)}</span>
-          <span class="tag">模式 ${esc(mode)}</span>
+          <span class="tag">后端 ${backend === 'claude-code' ? 'Claude Code' : '内置'}</span>
+          <span class="tag">模式 ${mode === 'readonly' ? '只读' : mode === 'assistant' ? '助手' : '自主'}</span>
           <span class="tag">记忆 ${agentCfg.memory === false ? '关闭' : '开启'}</span>
           ${agentCfg.autonomous_daily ? '<span class="tag accent">夜间自主</span>' : ''}
-          <span class="muted" style="margin-left:auto;font-size:10px">最多 ${Number(agentCfg.max_steps || 8)} 步工具调用</span>
+          <span class="muted" style="margin-left:auto;font-size:11px">最多 ${Number(agentCfg.max_steps || 8)} 步工具调用</span>
         </div>
-        ${ready ? '' : `<div class="agent-empty">${backend === 'claude-code' ? '找不到本机 claude 命令。安装并登录 Claude Code，或在设置里切回内置后端。' : '代理需要文本大模型才能规划与调用工具。去 <a href="#/settings">设置 → 大模型叙事</a> 填写模型与 Key；离线叙事仍可写手账，但不能自主调用工具。'}</div>`}
         <div class="agent-lane" id="agentLane">
-          <div class="agent-welcome">
+          ${ready ? `<div class="agent-welcome">
             <div class="glyph">浮</div>
             <h3>今天想让代理做什么？</h3>
             <p>它可以先看数据，再决定生成什么。比如：</p>
@@ -1232,7 +1260,7 @@ async function renderAgent(seq) {
               <button type="button" data-agent-example="看看我最近一周的状态，告诉我熬夜和专注的情况。">看看最近一周的作息</button>
               <button type="button" data-agent-example="记住：我喜欢安静的环境音，封面偏爱低饱和的蓝灰色。">记住我的偏好</button>
             </div>
-          </div>
+          </div>` : `<div class="agent-empty" style="margin:auto">${backend === 'claude-code' ? '找不到本机 claude 命令。安装并登录 Claude Code，或在设置里切回内置后端。' : '代理需要文本大模型才能规划与调用工具。去 <a href="#/settings">设置 → 大模型叙事</a> 填写模型与 Key；离线叙事仍可写手账，但不能自主调用工具。'}</div>`}
         </div>
         <form class="agent-form" id="agentForm">
           <textarea id="agentTask" rows="3" placeholder="用一句话描述任务。代理会自己决定调用哪些工具。" ${ready ? '' : 'disabled'}></textarea>
@@ -1251,7 +1279,7 @@ async function renderAgent(seq) {
 
       <aside class="stack">
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Tools</div><h2>它能做什么</h2></div></div>
+          <div class="panel-head"><div><h2>它能做什么</h2></div></div>
           <div class="agent-tool-list">
             <div><b>读</b><span>日统计、手账、搜索、音乐、天气、胶囊</span></div>
             <div><b>写</b><span>手账、封面、环境音乐、月 / 周 / 年报</span></div>
@@ -1260,15 +1288,15 @@ async function renderAgent(seq) {
           </div>
         </section>
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Memory</div><h2>长期记忆</h2><div class="sub">${memories.length ? memories.length + ' 条' : '还没有记忆'}</div></div></div>
+          <div class="panel-head"><div><h2>长期记忆</h2><div class="sub">${memories.length ? memories.length + ' 条' : '还没有记忆'}</div></div></div>
           ${memories.length ? `<div class="agent-memory-list">${memories.slice(0, 6).map((m) => `<div><span>${esc(m.kind || 'fact')}</span><p>${esc(m.text || '')}</p></div>`).join('')}</div>` : '<p class="agent-note">让代理记住一个长期偏好，比如「我喜欢安静的环境音」。</p>'}
         </section>
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Safety</div><h2>边界</h2></div></div>
-          <p class="agent-note">代理不能执行 shell、不能访问网络、不能读写工具范围之外的文件。所有写入都会先经过权限判断，并记录在 <code>agent_runs</code> 里。记忆只存长期有用的偏好，不存密码、Key 与一次性数据。</p>
+          <div class="panel-head"><div><h2>边界</h2></div></div>
+          <p class="agent-note">代理不能执行 shell、不能访问网络、不能读写工具范围之外的文件。所有写入都会先经过权限判断，并记录在本机的运行记录里。记忆只存长期有用的偏好，不存密码、Key 与一次性数据。</p>
         </section>
         <section class="panel panel-pad">
-          <div class="panel-head"><div><div class="eyebrow">Session</div><h2>对话</h2></div></div>
+          <div class="panel-head"><div><h2>对话</h2></div></div>
           <div class="agent-session">${state.agentSession ? `当前会话 <code>${esc(state.agentSession)}</code>` : '下一次任务会新建一个会话'}</div>
           <button class="btn quiet small" type="button" id="agentNewSession">开始新会话</button>
         </section>
@@ -1407,14 +1435,14 @@ async function renderGarden(seq) {
 
   view.innerHTML = `
     <div class="page-head">
-      <div><div class="eyebrow">Garden</div><h1>浮生花园</h1><div class="sub">一些抄下来的话、一些被看见的努力，还有几枚寄给未来的胶囊</div></div>
+      <div><h1>浮生花园</h1><div class="sub">一些抄下来的话、一些被看见的努力，还有几枚寄给未来的胶囊</div></div>
       <div class="spacer"></div>
       <div class="page-head-actions"><button class="btn small" type="button" id="newCapsule">${icon('plus')}埋一枚时间胶囊</button></div>
     </div>
 
     <section class="panel panel-pad" style="margin-bottom:18px">
       <div class="panel-head">
-        <div><div class="eyebrow">Quote Wall</div><h2>抄下来的光</h2><div class="sub">点击任意一张卡片，可以把它重新抄进剪贴板</div></div>
+        <div><h2>抄下来的光</h2><div class="sub">点击任意一张卡片，可以把它重新抄进剪贴板</div></div>
         <div class="spacer"></div>
         <div class="segmented" id="quoteTabs">
           <button type="button" data-filter="all" class="${state.quoteFilter === 'all' ? 'active' : ''}">全部</button>
@@ -1426,12 +1454,12 @@ async function renderGarden(seq) {
     </section>
 
     <section class="panel panel-pad" style="margin-bottom:18px">
-      <div class="panel-head"><div><div class="eyebrow">Badges</div><h2>被看见的努力</h2><div class="sub">${earned} / ${badges.length} 枚已经点亮 · 不追也没关系，它们只是路标</div></div></div>
+      <div class="panel-head"><div><h2>被看见的努力</h2><div class="sub">${earned} / ${badges.length} 枚已经点亮 · 不追也没关系，它们只是路标</div></div></div>
       <div class="badge-grid">${badgeCards || '<div class="empty"><p>徽章正在路上。</p></div>'}</div>
     </section>
 
     <section class="panel panel-pad">
-      <div class="panel-head"><div><div class="eyebrow">Time Capsule</div><h2>写给未来</h2><div class="sub">把一句话埋进未来的某一天</div></div><div class="spacer"></div><span class="tag">${capsules.length} 枚</span></div>
+      <div class="panel-head"><div><h2>写给未来</h2><div class="sub">把一句话埋进未来的某一天</div></div><div class="spacer"></div><span class="tag">${capsules.length} 枚</span></div>
       ${capsuleItems ? `<div class="capsule-timeline">${capsuleItems}</div>` : `<div class="empty"><div class="glyph">寄</div><h3>还没有埋下胶囊</h3><p>写给一年后的自己一句话。到那天，手账会替你打开。</p><button class="btn small" type="button" id="newCapsuleEmpty">埋下第一枚</button></div>`}
     </section>
   `;
@@ -1451,7 +1479,7 @@ function openCapsuleForm() {
   nextYear.setFullYear(nextYear.getFullYear() + 1);
   const defaultDay = dateKey(nextYear);
   openModal(`<div class="modal-pad">
-    <div class="eyebrow">Time Capsule</div>
+    
     <h2 style="margin-top:8px;font-size:24px">埋一枚时间胶囊</h2>
     <p class="muted" style="font-size:11.5px;margin-top:5px">写下此刻想对未来的自己说的话。到开启日之前，内容会被好好藏起来。</p>
     <form id="capsuleForm" style="margin-top:18px">
@@ -1481,7 +1509,7 @@ async function openCapsuleNow(id) {
     const result = await api('/api/capsule/open', { method: 'POST', body: { id: Number(id) } });
     openModal(`<div class="modal-pad" style="text-align:center">
       <div style="font-size:42px;line-height:1;margin:10px 0 14px">✦</div>
-      <div class="eyebrow" style="justify-content:center">Time Capsule · ${esc(result.open_day)}</div>
+      <div class="meta-note">时间胶囊 · ${esc(result.open_day)}</div>
       <p class="serif" style="margin-top:16px;font-size:16px;line-height:2;white-space:pre-line">${esc(result.content)}</p>
       <div class="settings-actions" style="justify-content:center"><button class="btn small" type="button" data-close>收好这句话</button></div>
     </div>`, 'narrow');
@@ -1504,7 +1532,7 @@ function selectField(label, name, value, options, help = '') {
   return `<div class="field"><label for="f-${name}">${esc(label)}</label><select id="f-${name}" name="${name}">${options.map(([val, text]) => `<option value="${esc(val)}" ${String(value) === String(val) ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>${help ? `<span class="help">${esc(help)}</span>` : ''}</div>`;
 }
 function toggle(label, name, checked, desc) {
-  return `<div class="toggle-row"><div class="toggle-copy"><b>${esc(label)}</b><span>${esc(desc || '')}</span></div><label class="switch"><input type="checkbox" name="${name}" ${checked ? 'checked' : ''}><i></i></label></div>`;
+  return `<div class="toggle-row"><div class="toggle-copy"><b id="t-${name}">${esc(label)}</b><span>${esc(desc || '')}</span></div><label class="switch"><input type="checkbox" name="${name}" aria-labelledby="t-${name}" ${checked ? 'checked' : ''}><i></i></label></div>`;
 }
 
 async function renderSettings(seq) {
@@ -1532,7 +1560,7 @@ async function renderSettings(seq) {
 
   view.innerHTML = `
     <div class="page-head">
-      <div><div class="eyebrow">Settings</div><h1>把手账调成你的样子</h1><div class="sub">改完保存即刻生效 · API Key 只留在本机</div></div>
+      <div><h1>把手账调成你的样子</h1><div class="sub">改完保存即刻生效 · API Key 只留在本机</div></div>
       <div class="spacer"></div>
       <div class="page-head-actions"><button class="btn small ghost" type="button" id="viewLogs">${icon('book')}查看日志</button><button class="btn small ghost" type="button" id="clearCache">${icon('refresh')}清缓存</button></div>
     </div>
@@ -1729,7 +1757,7 @@ async function submitSettings(event) {
 }
 
 async function openLogs() {
-  openModal(`<div class="modal-pad"><div class="eyebrow">Logs</div><h2 style="margin:7px 0 14px;font-size:24px">最近的日志</h2><div class="log-view" id="logView">读取中…</div><div class="settings-actions"><button class="btn small ghost" type="button" id="reloadLogs">${icon('refresh')}刷新</button><span class="settings-note">日志只在本机的 data/logs 里</span></div></div>`, 'wide');
+  openModal(`<div class="modal-pad"><h2 style="margin:7px 0 14px;font-size:24px">最近的日志</h2><div class="log-view" id="logView">读取中…</div><div class="settings-actions"><button class="btn small ghost" type="button" id="reloadLogs">${icon('refresh')}刷新</button><span class="settings-note">日志只在本机的 data/logs 里</span></div></div>`, 'wide');
   const load = async () => {
     const box = $('#logView', modalRoot);
     if (!box) return;
